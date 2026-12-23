@@ -62,3 +62,85 @@ The existing schema has no persisted dining-table status, and provider codes are
 An unknown restaurant returns HTTP `404` using the standard error envelope, with code `RESTAURANT_NOT_FOUND`. Invalid UUID path parameters return HTTP `400`. Menu text is returned as stored; localized translations are not yet represented in the current schema.
 
 Modifier `options` are returned as their stored JSONB value. The database does not yet constrain their shape, so clients should not rely on option fields until that contract is finalized.
+
+## Open a table session
+
+`POST /api/v1/restaurants/{restaurantId}/tables/{tableId}/sessions` opens a session for an active table. The same contract can be called by the QR web client and a physical kiosk/tablet client. `guestCount` is optional and, when supplied, must be positive.
+
+```json
+{ "guestCount": 3 }
+```
+
+The API responds with HTTP `201` and a session identifier, `OPEN` status, guest count, opening time, and the restaurant tax rate captured as an immutable session snapshot. Unknown or inactive restaurants return `404` (`RESTAURANT_NOT_FOUND`); missing, mismatched, or inactive tables return `404` (`TABLE_NOT_FOUND`). A second active session for the same table returns `409` (`ACTIVE_SESSION_EXISTS`). Invalid guest counts return `400` (`VALIDATION_FAILED`). An optional `X-Request-Id` header is recorded in the audit context.
+
+This endpoint currently identifies a table by its UUID only. QR-token issuance/validation and session-token authentication are not implemented; do not treat a table UUID or QR URL as authorization for a production ordering flow.
+
+## Submit an order round
+
+`POST /api/v1/sessions/{sessionId}/orders` accepts up to 50 order lines for an open session. Each line contains a menu item UUID, quantity from 1 to 100, optional notes, and optional selections identified by modifier group UUID and option code. The required `Idempotency-Key` header must be 1–128 characters and is scoped to the session.
+
+```json
+{
+  "sourceClient": "WEB_QR",
+  "items": [
+    {
+      "menuItemId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+      "quantity": 2,
+      "modifiers": [
+        { "groupId": "e1a2b3c4-5678-90ab-cdef-111111111111", "optionCode": "EXTRA_TOFU" }
+      ]
+    }
+  ]
+}
+```
+
+The server resolves only currently available items in the session's restaurant, validates modifier group membership and each group's configured selection bounds, and calculates prices/tax using the server-side menu data and session tax snapshot. Client prices and totals are not accepted. Modifier options used for ordering must have unique `code` values and valid `label` and non-negative numeric `price_delta` fields. The response is HTTP `201`, with a submission/round ID, item snapshots, `PENDING` status, currency, and calculated subtotal, tax, and total. `PENDING` means accepted and persisted; kitchen/POS delivery is not implemented yet.
+
+Repeating the same key with the same request replays the stored submission; reusing that key with a different request returns HTTP `409` (`DUPLICATE_REQUEST`). Unknown sessions return `404` (`SESSION_NOT_FOUND`); foreign or unavailable items return `404` (`MENU_ITEM_NOT_FOUND`); invalid selections return `400` (`INVALID_ORDER_REQUEST`); and sessions that are not `OPEN` return HTTP `409` (`INVALID_STATE_TRANSITION`).
+
+`sourceClient` may be `WEB_QR`, `KIOSK`, or `STAFF`, but it is an audit/reporting label supplied by the caller—not authentication. QR/session credentials and authorization remain unimplemented, so this endpoint is not yet a production-secured public ordering flow.
+
+## Restaurant receipt settings
+
+`GET /api/v1/restaurants/{restaurantId}/receipt-settings` returns the configured legal/branding details for an active restaurant. It returns `404` (`RECEIPT_SETTINGS_NOT_FOUND`) until settings have been created. `PUT` on the same path creates or fully replaces the settings; omitted optional fields are cleared. `legalName` is required. Optional fields include `displayName`, `logoUrl`, address/contact details, header/footer text, and a country-neutral `taxIdentifierLabel`/`taxIdentifier` pair (for example `TIN`/Rwanda's identifier or `Qualified Invoice Registration Number`/Japan's identifier). The identifier is stored as supplied; the API does not impose country-specific tax-number formats.
+
+```json
+{
+  "legalName": "Saba Dining Ltd",
+  "displayName": "Saba",
+  "logoUrl": "https://cdn.example.com/brand/logo.webp",
+  "taxIdentifierLabel": "TIN",
+  "taxIdentifier": "1234567890",
+  "addressText": "Kigali, Rwanda",
+  "phone": "+250700000000",
+  "email": "hello@example.com",
+  "website": "https://example.com",
+  "headerText": "Welcome",
+  "footerText": "Murakoze!"
+}
+```
+
+The API stores an HTTPS logo URL; it does not upload, fetch, or proxy image files. Use a managed object-storage/CDN URL with appropriate cache/versioning behavior. The endpoint is intended for restaurant managers/admins, but role-based staff authorization is not implemented yet; do not expose it as a production management API until that access control is added. The local profile permits all requests.
+
+These are current settings only. Payment completion, immutable issued-receipt snapshots, and receipt retrieval are not implemented. When receipts are added, snapshot the settings, logo asset version/reference, order/tax breakdown, payment references, and fiscal identifiers at issuance so later branding changes cannot alter a historical receipt.
+
+## Restaurant operating hours
+
+`GET /api/v1/restaurants/{restaurantId}/hours` returns the restaurant's IANA timezone, weekly schedule, `scheduleConfigured`, current `isOpenNow`/`currentStatus`, and exceptions from today through the next 30 days. An unconfigured schedule is closed by default. `PUT` on the same path replaces the whole weekly schedule; provide all seven days, using one `isClosed: true` row for a closed day and one or more intervals for open days. An empty `weeklyHours` array explicitly closes the restaurant every weekday. Up to 56 weekly rows are accepted. Optional `timezone` updates the restaurant timezone; it must be a valid IANA zone.
+
+```json
+{
+  "timezone": "Africa/Kigali",
+  "weeklyHours": [
+    { "dayOfWeek": "MONDAY", "isClosed": false, "openTime": "11:00:00", "closeTime": "14:30:00" },
+    { "dayOfWeek": "MONDAY", "isClosed": false, "openTime": "17:00:00", "closeTime": "22:00:00" },
+    { "dayOfWeek": "TUESDAY", "isClosed": true }
+  ]
+}
+```
+
+Intervals are local wall-clock times in the restaurant timezone. A close time earlier than an open time means the interval crosses midnight; equal open/close times and overlapping intervals are rejected. Weekly updates replace all previous rows atomically.
+
+`POST /api/v1/restaurants/{restaurantId}/hours/exceptions` creates one exception per date. A closure uses `isClosed: true` with no times; special hours use `isClosed: false` and one open/close interval. `DELETE /api/v1/restaurants/{restaurantId}/hours/exceptions/{exceptionDate}` removes that date's exception. An exception overrides that date's weekly intervals. Overnight hours belong to the date they start on, so a next-day closure does not cancel the previous day's overnight spillover. Duplicate exception dates return `409` (`CALENDAR_EXCEPTION_EXISTS`); missing dates return `404` (`CALENDAR_EXCEPTION_NOT_FOUND`).
+
+Both opening a new table session and submitting a new order are blocked with `409` (`RESTAURANT_CLOSED`) when current local hours are closed. Exact idempotent order retries are replayed before checking current hours. GET is intended to be guest-readable and schedule/exception writes are intended for managers/admins, but no route-specific security/role rules are implemented; only the local profile explicitly permits all requests. Configure access control before production. Business-day accounting semantics are deferred.

@@ -31,6 +31,9 @@ class SabaApiApplicationTests {
             "payments",
             "audit_logs",
             "restaurant_payment_providers",
+            "restaurant_receipt_settings",
+            "restaurant_operating_hours",
+            "restaurant_calendar_exceptions",
             "fiscal_submissions"
     );
 

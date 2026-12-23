@@ -21,6 +21,90 @@ public class ApiExceptionHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
+    @ExceptionHandler(InvalidOrderRequestException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidOrderRequest(
+            InvalidOrderRequestException exception,
+            HttpServletRequest request
+    ) {
+        return error(
+                HttpStatus.BAD_REQUEST,
+                ApiErrorCode.INVALID_ORDER_REQUEST.name(),
+                exception.getMessage(),
+                request.getRequestURI(),
+                List.of()
+        );
+    }
+
+    @ExceptionHandler(InvalidReceiptSettingsException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidReceiptSettings(
+            InvalidReceiptSettingsException exception,
+            HttpServletRequest request
+    ) {
+        return error(
+                HttpStatus.BAD_REQUEST,
+                ApiErrorCode.INVALID_RECEIPT_SETTINGS.name(),
+                exception.getMessage(),
+                request.getRequestURI(),
+                List.of()
+        );
+    }
+
+    @ExceptionHandler(InvalidOperatingHoursException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidOperatingHours(
+            InvalidOperatingHoursException exception,
+            HttpServletRequest request
+    ) {
+        return error(
+                HttpStatus.BAD_REQUEST,
+                ApiErrorCode.INVALID_OPERATING_HOURS.name(),
+                exception.getMessage(),
+                request.getRequestURI(),
+                List.of()
+        );
+    }
+
+    @ExceptionHandler(RestaurantClosedException.class)
+    public ResponseEntity<ApiErrorResponse> handleRestaurantClosed(
+            RestaurantClosedException exception,
+            HttpServletRequest request
+    ) {
+        return error(
+                HttpStatus.CONFLICT,
+                ApiErrorCode.RESTAURANT_CLOSED.name(),
+                exception.getMessage(),
+                request.getRequestURI(),
+                List.of()
+        );
+    }
+
+    @ExceptionHandler(CalendarExceptionExistsException.class)
+    public ResponseEntity<ApiErrorResponse> handleCalendarExceptionExists(
+            CalendarExceptionExistsException exception,
+            HttpServletRequest request
+    ) {
+        return error(
+                HttpStatus.CONFLICT,
+                ApiErrorCode.CALENDAR_EXCEPTION_EXISTS.name(),
+                exception.getMessage(),
+                request.getRequestURI(),
+                List.of()
+        );
+    }
+
+    @ExceptionHandler(ActiveSessionConflictException.class)
+    public ResponseEntity<ApiErrorResponse> handleActiveSessionConflict(
+            ActiveSessionConflictException exception,
+            HttpServletRequest request
+    ) {
+        return error(
+                HttpStatus.CONFLICT,
+                ApiErrorCode.ACTIVE_SESSION_EXISTS.name(),
+                exception.getMessage(),
+                request.getRequestURI(),
+                List.of()
+        );
+    }
+
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleNotFound(
             ResourceNotFoundException exception,

@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: saba-api
+  datasource:
+    url: "${DB_URL}"
+    username: "${DB_USERNAME}"
+    password: "${DB_PASSWORD}"
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: "${FLYWAY_ENABLED:true}"
+    validate-on-migrate: true
+    user: "${FLYWAY_USERNAME:${DB_USERNAME}}"
+    password: "${FLYWAY_PASSWORD:${DB_PASSWORD}}"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+
+server:
+  error:
+    include-message: never
+    include-stacktrace: never
+  shutdown: graceful

@@ -1,0 +1,10 @@
+spring:
+  jpa:
+    show-sql: false
+  flyway:
+    enabled: "${FLYWAY_ENABLED:true}"
+
+logging:
+  level:
+    root: INFO
+    com.saba.api: INFO

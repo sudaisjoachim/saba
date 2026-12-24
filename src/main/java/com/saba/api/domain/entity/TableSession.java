@@ -80,4 +80,12 @@ public class TableSession {
     public Instant getOpenedAt() {
         return openedAt;
     }
+
+    public void markBilled() {
+        this.status = com.saba.api.domain.enums.SessionStatus.BILLED;
+    }
+
+    public void markPaid() {
+        this.status = com.saba.api.domain.enums.SessionStatus.PAID;
+    }
 }

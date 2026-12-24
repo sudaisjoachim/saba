@@ -1,6 +1,7 @@
 package com.saba.api.service.order;
 
 import com.saba.api.audit.AuditContextSetter;
+import com.saba.api.domain.entity.KitchenPosOutbox;
 import com.saba.api.domain.entity.MenuItem;
 import com.saba.api.domain.entity.ModifierGroup;
 import com.saba.api.domain.entity.OrderItem;
@@ -22,21 +23,25 @@ import com.saba.api.exception.InvalidOrderRequestException;
 import com.saba.api.exception.InvalidStateTransitionException;
 import com.saba.api.exception.ResourceNotFoundException;
 import com.saba.api.repository.MenuItemRepository;
+import com.saba.api.repository.KitchenPosOutboxRepository;
 import com.saba.api.repository.OrderItemRepository;
 import com.saba.api.repository.OrderSubmissionRepository;
 import com.saba.api.repository.RestaurantRepository;
 import com.saba.api.repository.TableSessionRepository;
 import com.saba.api.service.pricing.MoneyCalculator;
 import com.saba.api.service.hours.OperatingHoursService;
+import com.saba.api.security.GuestTableAccessService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.math.BigDecimal;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Currency;
 import java.util.HashMap;
@@ -66,6 +71,8 @@ public class OrderSubmissionService {
     private final MoneyCalculator moneyCalculator;
     private final ObjectMapper objectMapper;
     private final OperatingHoursService operatingHoursService;
+    private final KitchenPosOutboxRepository kitchenPosOutboxRepository;
+    private final GuestTableAccessService guestTableAccessService;
 
     public OrderSubmissionService(
             TableSessionRepository tableSessionRepository,
@@ -76,7 +83,9 @@ public class OrderSubmissionService {
             AuditContextSetter auditContextSetter,
             MoneyCalculator moneyCalculator,
             ObjectMapper objectMapper,
-            OperatingHoursService operatingHoursService
+            OperatingHoursService operatingHoursService,
+            KitchenPosOutboxRepository kitchenPosOutboxRepository,
+            GuestTableAccessService guestTableAccessService
     ) {
         this.tableSessionRepository = tableSessionRepository;
         this.restaurantRepository = restaurantRepository;
@@ -87,6 +96,8 @@ public class OrderSubmissionService {
         this.moneyCalculator = moneyCalculator;
         this.objectMapper = objectMapper;
         this.operatingHoursService = operatingHoursService;
+        this.kitchenPosOutboxRepository = kitchenPosOutboxRepository;
+        this.guestTableAccessService = guestTableAccessService;
     }
 
     @Transactional
@@ -94,15 +105,18 @@ public class OrderSubmissionService {
             UUID sessionId,
             String rawIdempotencyKey,
             OrderSubmissionRequest request,
+            String tableToken,
             String requestId
     ) {
         String idempotencyKey = validateIdempotencyKey(rawIdempotencyKey);
         String requestHash = fingerprint(request);
+        guestTableAccessService.requireValidTableToken(tableToken);
         TableSession session = tableSessionRepository.findByIdForUpdate(sessionId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         ApiErrorCode.SESSION_NOT_FOUND.name(),
                         "Session was not found."
                 ));
+        guestTableAccessService.requireSessionAccess(session, tableToken);
 
         var previousSubmission = orderSubmissionRepository
                 .findBySessionIdAndIdempotencyKey(sessionId, idempotencyKey);
@@ -179,7 +193,45 @@ public class OrderSubmissionService {
         }
 
         List<OrderItem> savedItems = orderItemRepository.saveAllAndFlush(orderItems);
+        saveToOutbox(session, submission, savedItems);
         return toResponse(submission, savedItems);
+    }
+
+    private void saveToOutbox(TableSession session, OrderSubmission submission, List<OrderItem> items) {
+        if (kitchenPosOutboxRepository.findBySubmissionId(submission.getId()).isPresent()) {
+            return;
+        }
+        ObjectNode payload = objectMapper.createObjectNode();
+        payload.put("submissionId", submission.getId().toString());
+        payload.put("sessionId", session.getId().toString());
+        payload.put("restaurantId", session.getRestaurantId().toString());
+        payload.put("roundNumber", submission.getRoundNumber());
+        payload.put("sourceClient", submission.getSourceClient().name());
+        payload.put("total", submission.getTotal().toPlainString());
+        ArrayNode itemNodes = payload.putArray("items");
+        for (OrderItem item : items) {
+            ObjectNode itemNode = objectMapper.createObjectNode();
+            itemNode.put("orderItemId", item.getId());
+            itemNode.put("menuItemId", item.getMenuItemId().toString());
+            itemNode.put("name", item.getItemName());
+            itemNode.put("quantity", item.getQuantity());
+            itemNode.put("unitPrice", item.getUnitPrice().toPlainString());
+            itemNode.put("total", item.getLineTotal().toPlainString());
+            itemNode.set("modifiers", item.getModifiersJson());
+            if (item.getNotes() != null) {
+                itemNode.put("notes", item.getNotes());
+            }
+            itemNodes.add(itemNode);
+        }
+        kitchenPosOutboxRepository.saveAndFlush(new KitchenPosOutbox(
+                session.getRestaurantId(),
+                session.getId(),
+                submission.getId(),
+                "kitchen-pos:" + submission.getId(),
+                null,
+                payload,
+                Instant.now()
+        ));
     }
 
     private PreparedLine prepareLine(OrderLineRequest line, TableSession session) {
@@ -371,4 +423,3 @@ public class OrderSubmissionService {
     private record ModifierOption(String code, String label, BigDecimal priceDelta) {
     }
 }
-

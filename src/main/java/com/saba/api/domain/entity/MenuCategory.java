@@ -41,6 +41,19 @@ public class MenuCategory {
     protected MenuCategory() {
     }
 
+    public MenuCategory(UUID restaurantId, String name, int sortOrder) {
+        this.restaurantId = restaurantId;
+        this.name = name;
+        this.sortOrder = sortOrder;
+        this.active = true;
+    }
+
+    public void update(String name, int sortOrder, boolean active) {
+        this.name = name;
+        this.sortOrder = sortOrder;
+        this.active = active;
+    }
+
     public UUID getId() {
         return id;
     }

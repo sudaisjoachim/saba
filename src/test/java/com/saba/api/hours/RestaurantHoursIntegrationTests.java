@@ -1,5 +1,6 @@
 package com.saba.api.hours;
 
+import com.saba.api.security.TestSecuritySupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -52,6 +53,7 @@ class RestaurantHoursIntegrationTests {
         String request = weeklyScheduleJson();
 
         mockMvc.perform(put(hoursPath(restaurantId))
+                        .with(TestSecuritySupport.staff(restaurantId, "MANAGER"))
                         .contentType(APPLICATION_JSON)
                         .content(request))
                 .andExpect(status().isOk())
@@ -62,6 +64,7 @@ class RestaurantHoursIntegrationTests {
                 .andExpect(jsonPath("$[7].isClosed").value(true));
 
         mockMvc.perform(put(hoursPath(restaurantId))
+                        .with(TestSecuritySupport.staff(restaurantId, "MANAGER"))
                         .contentType(APPLICATION_JSON)
                         .content(request))
                 .andExpect(status().isOk())
@@ -92,12 +95,14 @@ class RestaurantHoursIntegrationTests {
                 """;
 
         mockMvc.perform(put(hoursPath(restaurantId))
+                        .with(TestSecuritySupport.staff(restaurantId, "MANAGER"))
                         .contentType(APPLICATION_JSON)
                         .content(overlapping))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_OPERATING_HOURS"));
 
         mockMvc.perform(put(hoursPath(restaurantId))
+                        .with(TestSecuritySupport.staff(restaurantId, "MANAGER"))
                         .contentType(APPLICATION_JSON)
                         .content("{\"weeklyHours\":[]}"))
                 .andExpect(status().isOk())
@@ -114,6 +119,7 @@ class RestaurantHoursIntegrationTests {
                 """.formatted(exceptionDate);
 
         mockMvc.perform(post(exceptionsPath(restaurantId))
+                        .with(TestSecuritySupport.staff(restaurantId, "MANAGER"))
                         .contentType(APPLICATION_JSON)
                         .content(request))
                 .andExpect(status().isCreated())
@@ -125,10 +131,12 @@ class RestaurantHoursIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.upcomingExceptions.length()").value(1));
 
-        mockMvc.perform(delete(exceptionsPath(restaurantId) + "/" + exceptionDate))
+        mockMvc.perform(delete(exceptionsPath(restaurantId) + "/" + exceptionDate)
+                        .with(TestSecuritySupport.staff(restaurantId, "MANAGER")))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(delete(exceptionsPath(restaurantId) + "/" + exceptionDate))
+        mockMvc.perform(delete(exceptionsPath(restaurantId) + "/" + exceptionDate)
+                        .with(TestSecuritySupport.staff(restaurantId, "MANAGER")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("CALENDAR_EXCEPTION_NOT_FOUND"));
     }
@@ -146,16 +154,19 @@ class RestaurantHoursIntegrationTests {
                 """.formatted(date);
 
         mockMvc.perform(post(exceptionsPath(restaurantId))
+                        .with(TestSecuritySupport.staff(restaurantId, "MANAGER"))
                         .contentType(APPLICATION_JSON)
                         .content(invalid))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_OPERATING_HOURS"));
 
         mockMvc.perform(post(exceptionsPath(restaurantId))
+                        .with(TestSecuritySupport.staff(restaurantId, "MANAGER"))
                         .contentType(APPLICATION_JSON)
                         .content(valid))
                 .andExpect(status().isCreated());
         mockMvc.perform(post(exceptionsPath(restaurantId))
+                        .with(TestSecuritySupport.staff(restaurantId, "MANAGER"))
                         .contentType(APPLICATION_JSON)
                         .content(valid))
                 .andExpect(status().isConflict())

@@ -29,11 +29,12 @@ public class OrderSubmissionController {
     public ResponseEntity<OrderSubmissionResponse> submitOrder(
             @PathVariable UUID sessionId,
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestHeader(name = "X-Table-Token", required = false) String tableToken,
             @RequestHeader(name = "X-Request-Id", required = false) String requestId,
             @Valid @RequestBody OrderSubmissionRequest request
     ) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                orderSubmissionService.submit(sessionId, idempotencyKey, request, requestId)
+                orderSubmissionService.submit(sessionId, idempotencyKey, request, tableToken, requestId)
         );
     }
 }

@@ -6,6 +6,7 @@ import com.saba.api.service.session.TableSessionService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -30,9 +31,20 @@ public class TableSessionController {
             @PathVariable UUID restaurantId,
             @PathVariable UUID tableId,
             @Valid @RequestBody OpenTableSessionRequest request,
+            @RequestHeader(name = "X-Table-Token", required = false) String tableToken,
             @RequestHeader(name = "X-Request-Id", required = false) String requestId
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(tableSessionService.openSession(restaurantId, tableId, request, requestId));
+        var result = tableSessionService.openSession(restaurantId, tableId, request, tableToken, requestId);
+        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(result.session());
+    }
+
+    @GetMapping("/active")
+    public TableSessionResponse getActiveSession(
+            @PathVariable UUID restaurantId,
+            @PathVariable UUID tableId,
+            @RequestHeader(name = "X-Table-Token", required = false) String tableToken
+    ) {
+        return tableSessionService.getActiveSession(restaurantId, tableId, tableToken);
     }
 }

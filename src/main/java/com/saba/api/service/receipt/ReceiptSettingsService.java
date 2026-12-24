@@ -1,5 +1,6 @@
 package com.saba.api.service.receipt;
 
+import com.saba.api.audit.AuditContextSetter;
 import com.saba.api.domain.entity.Restaurant;
 import com.saba.api.domain.entity.RestaurantReceiptSettings;
 import com.saba.api.dto.request.UpdateReceiptSettingsRequest;
@@ -9,6 +10,8 @@ import com.saba.api.exception.InvalidReceiptSettingsException;
 import com.saba.api.exception.ResourceNotFoundException;
 import com.saba.api.repository.RestaurantReceiptSettingsRepository;
 import com.saba.api.repository.RestaurantRepository;
+import com.saba.api.security.RestaurantRoleAuthorizer;
+import com.saba.api.security.StaffRole;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,17 +24,24 @@ public class ReceiptSettingsService {
 
     private final RestaurantRepository restaurantRepository;
     private final RestaurantReceiptSettingsRepository settingsRepository;
+    private final RestaurantRoleAuthorizer roleAuthorizer;
+    private final AuditContextSetter auditContextSetter;
 
     public ReceiptSettingsService(
             RestaurantRepository restaurantRepository,
-            RestaurantReceiptSettingsRepository settingsRepository
+            RestaurantReceiptSettingsRepository settingsRepository,
+            RestaurantRoleAuthorizer roleAuthorizer,
+            AuditContextSetter auditContextSetter
     ) {
         this.restaurantRepository = restaurantRepository;
         this.settingsRepository = settingsRepository;
+        this.roleAuthorizer = roleAuthorizer;
+        this.auditContextSetter = auditContextSetter;
     }
 
     @Transactional(readOnly = true)
     public ReceiptSettingsResponse getSettings(UUID restaurantId) {
+        roleAuthorizer.require(restaurantId, StaffRole.MANAGER);
         requireActiveRestaurant(restaurantId, false);
         RestaurantReceiptSettings settings = settingsRepository.findById(restaurantId)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -43,6 +53,8 @@ public class ReceiptSettingsService {
 
     @Transactional
     public ReceiptSettingsResponse putSettings(UUID restaurantId, UpdateReceiptSettingsRequest request) {
+        String actorId = roleAuthorizer.require(restaurantId, StaffRole.MANAGER);
+        auditContextSetter.setActor("STAFF", actorId, null);
         requireActiveRestaurant(restaurantId, true);
         String legalName = request.legalName().trim();
         String taxIdentifierLabel = normalizeOptional(request.taxIdentifierLabel());

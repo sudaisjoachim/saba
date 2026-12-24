@@ -1,8 +1,8 @@
 # Saba API
 
-Saba is a restaurant table-side ordering backend for Android table kiosks and Web QR ordering clients. It provides a versioned REST API for restaurant menus, table sessions, order rounds and billing, with PostgreSQL as the source of truth for menu availability, order state and pricing.
+Saba is a restaurant table-side ordering backend for Android table kiosks and Web QR ordering clients. It provides a versioned REST API for restaurant menus, table sessions, order rounds and billing, with PostgreSQL as the source of truth for menu availability, order state and pricing. The current implemented routes and the agreed customer, employee, management, and integration contract are tracked in [docs/frontend-api-contract.md](docs/frontend-api-contract.md) and [docs/api.md](docs/api.md).
 
-The backend is designed as a layered modular monolith using Spring Boot and Java 21. Business rules belong in application services; database changes are managed with Flyway migrations. The design keeps order submission idempotent and prices reproducible, and provides an outbox boundary for future kitchen and POS integrations.
+The backend is designed as a layered modular monolith using Spring Boot and Java 21. Business rules belong in application services; database changes are managed with Flyway migrations. The design keeps order submission idempotent and prices reproducible, and persists kitchen/POS delivery requests in a transactional outbox.
 
 ## Technology
 
@@ -56,12 +56,12 @@ Use `SPRING_PROFILES_ACTIVE=uat` or `SPRING_PROFILES_ACTIVE=prod` outside local 
 
 ## Initial schema
 
-The Flyway migrations create restaurants and dining tables, the menu catalog, table sessions and order lines, payments, audit history, per-branch payment provider configuration, and fiscal submissions. Menu translations, order idempotency, and the kitchen/POS transactional outbox remain future migrations. Never edit a migration after it has been applied to a shared database.
+The Flyway migrations create restaurants and dining tables, the menu catalog, table sessions and order lines, payments, audit history, per-branch payment provider configuration, fiscal submissions, order idempotency, receipts, and the kitchen/POS transactional outbox. Never edit a migration after it has been applied to a shared database.
 
 ## Architecture and roadmap
 
-The initial scope covers restaurant/table sessions, multilingual menu delivery, order submission and pricing. A submitted order is not considered delivered to the kitchen until a downstream adapter acknowledges it; the outbox is the planned reliable integration boundary.
+The initial scope covers restaurant/table sessions, menu delivery, order submission and pricing. A submitted order is not considered delivered to the kitchen until a downstream adapter acknowledges it; the outbox is the reliable integration boundary.
 
-Implementation proceeds from foundation and data model to menu APIs, sessions, ordering/idempotency, pricing, receipts, kitchen/POS integration and operational hardening. The menu, table-session opening, order-submission, restaurant receipt-settings, and operating-hours APIs are implemented, including session-scoped idempotency, server-side pricing, and closed-hours enforcement. Payment/receipt issuance, immutable receipt snapshots, kitchen/POS delivery, QR-token issuance/validation, and role-based session/staff authorization remain unimplemented. Tax policy, table activation, cancellation rules and vendor protocols remain business decisions and must be confirmed before those features are finalized.
+Implemented APIs include public menu/hours reads, table-session opening, order submission/history and management, restaurant receipt settings and hours, partial/full payment recording, immutable issued-receipt snapshots, and Kitchen/POS outbox dispatch/acknowledgement/retry. The frontend API contract records the remaining release work: provisioned table QR credentials and protected session lifecycle, employee/manager identity and restaurant-scoped roles, employee queue and management CRUD APIs, provider-verified guest payments, and production integration credentials. API implementation does not imply that these routes are currently authorized for production; do not expose protected routes until the contract's release checklist is satisfied. Menu translations, fiscal-provider submission, and receipt file delivery remain deferred.
 
 The Java packages follow the layered modular-monolith layout: `config`, `controller`, `domain`, `dto`, `repository`, `service` (menu/order/session/pricing), `security`, `integration` (kitchen/POS/payment/fiscal), `mapper`, and `exception`. Package documentation marks the intended boundaries; feature classes are added with their implementations rather than as empty placeholders. Payment and Rwanda fiscal adapters are not implemented yet; use certified provider contracts and keep credentials in environment-specific secret storage.

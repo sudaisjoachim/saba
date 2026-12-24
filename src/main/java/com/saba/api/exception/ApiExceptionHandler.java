@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -20,6 +21,31 @@ import java.util.List;
 public class ApiExceptionHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    @ExceptionHandler(InvalidGuestCredentialException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidGuestCredential(
+            InvalidGuestCredentialException exception,
+            HttpServletRequest request
+    ) {
+        return error(
+                HttpStatus.UNAUTHORIZED,
+                ApiErrorCode.INVALID_GUEST_CREDENTIAL.name(),
+                exception.getMessage(),
+                request.getRequestURI(),
+                List.of()
+        );
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiErrorResponse> handleAccessDenied(HttpServletRequest request) {
+        return error(
+                HttpStatus.FORBIDDEN,
+                "ACCESS_DENIED",
+                "The authenticated identity is not authorized for this operation.",
+                request.getRequestURI(),
+                List.of()
+        );
+    }
 
     @ExceptionHandler(InvalidOrderRequestException.class)
     public ResponseEntity<ApiErrorResponse> handleInvalidOrderRequest(
@@ -218,6 +244,34 @@ public class ApiExceptionHandler {
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 ApiErrorCode.INTERNAL_ERROR.name(),
                 "An unexpected error occurred.",
+                request.getRequestURI(),
+                List.of()
+        );
+    }
+
+    @ExceptionHandler(InvalidPaymentRequestException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidPaymentRequest(
+            InvalidPaymentRequestException exception,
+            HttpServletRequest request
+    ) {
+        return error(
+                HttpStatus.BAD_REQUEST,
+                ApiErrorCode.INVALID_PAYMENT_REQUEST.name(),
+                exception.getMessage(),
+                request.getRequestURI(),
+                List.of()
+        );
+    }
+
+    @ExceptionHandler(OutboxEventNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleOutboxNotFound(
+            OutboxEventNotFoundException exception,
+            HttpServletRequest request
+    ) {
+        return error(
+                HttpStatus.NOT_FOUND,
+                ApiErrorCode.OUTBOX_EVENT_NOT_FOUND.name(),
+                exception.getMessage(),
                 request.getRequestURI(),
                 List.of()
         );

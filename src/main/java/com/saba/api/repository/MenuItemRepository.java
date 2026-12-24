@@ -11,4 +11,6 @@ public interface MenuItemRepository extends JpaRepository<MenuItem, UUID> {
 
     @EntityGraph(attributePaths = "modifierGroups")
     Optional<MenuItem> findByIdAndRestaurantIdAndAvailableTrue(UUID id, UUID restaurantId);
+
+    Optional<MenuItem> findByIdAndRestaurantId(UUID id, UUID restaurantId);
 }

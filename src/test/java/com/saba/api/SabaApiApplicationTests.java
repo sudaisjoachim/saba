@@ -34,7 +34,8 @@ class SabaApiApplicationTests {
             "restaurant_receipt_settings",
             "restaurant_operating_hours",
             "restaurant_calendar_exceptions",
-            "fiscal_submissions"
+            "fiscal_submissions",
+            "issued_receipts"
     );
 
     @Autowired

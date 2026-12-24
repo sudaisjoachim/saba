@@ -1,5 +1,6 @@
 package com.saba.api.session;
 
+import com.saba.api.security.TestSecuritySupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -34,6 +35,7 @@ class TableSessionControllerIntegrationTests {
         TestTable table = createTable(true);
 
         mockMvc.perform(post(sessionPath(table))
+                        .header("X-Table-Token", table.tableToken())
                         .contentType(APPLICATION_JSON)
                         .header("X-Request-Id", "session-open-test")
                         .content("{\"guestCount\":3}"))
@@ -53,12 +55,46 @@ class TableSessionControllerIntegrationTests {
         TestTable table = createTable(true);
         String path = sessionPath(table);
 
-        mockMvc.perform(post(path).contentType(APPLICATION_JSON).content("{}"))
-                .andExpect(status().isCreated());
+        var first = mockMvc.perform(post(path)
+                        .header("X-Table-Token", table.tableToken())
+                        .contentType(APPLICATION_JSON).content("{}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String sessionId = com.jayway.jsonpath.JsonPath.read(
+                first.getResponse().getContentAsString(), "$.id"
+        );
 
-        mockMvc.perform(post(path).contentType(APPLICATION_JSON).content("{}"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("ACTIVE_SESSION_EXISTS"));
+        mockMvc.perform(post(path)
+                        .header("X-Table-Token", table.tableToken())
+                        .contentType(APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(sessionId));
+    }
+
+    @Test
+    @Transactional
+    void requiresTableTokenAndSupportsActiveSessionLookup() throws Exception {
+        TestTable table = createTable(true);
+        String activePath = sessionPath(table) + "/active";
+
+        mockMvc.perform(post(sessionPath(table)).contentType(APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_GUEST_CREDENTIAL"));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(activePath)
+                        .header("X-Table-Token", table.tableToken()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SESSION_NOT_FOUND"));
+
+        var opened = mockMvc.perform(post(sessionPath(table))
+                        .header("X-Table-Token", table.tableToken())
+                        .contentType(APPLICATION_JSON).content("{}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String sessionId = com.jayway.jsonpath.JsonPath.read(opened.getResponse().getContentAsString(), "$.id");
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(activePath)
+                        .header("X-Table-Token", table.tableToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(sessionId));
     }
 
     @Test
@@ -66,7 +102,9 @@ class TableSessionControllerIntegrationTests {
     void rejectsInactiveTableAsNotFound() throws Exception {
         TestTable table = createTable(false);
 
-        mockMvc.perform(post(sessionPath(table)).contentType(APPLICATION_JSON).content("{}"))
+        mockMvc.perform(post(sessionPath(table))
+                        .header("X-Table-Token", table.tableToken())
+                        .contentType(APPLICATION_JSON).content("{}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("TABLE_NOT_FOUND"));
     }
@@ -86,6 +124,7 @@ class TableSessionControllerIntegrationTests {
         TestTable table = createTable(true);
 
         mockMvc.perform(post(sessionPath(table))
+                        .header("X-Table-Token", table.tableToken())
                         .contentType(APPLICATION_JSON)
                         .content("{\"guestCount\":0}"))
                 .andExpect(status().isBadRequest())
@@ -103,7 +142,10 @@ class TableSessionControllerIntegrationTests {
                 table.restaurantId()
         );
 
-        mockMvc.perform(post(sessionPath(table)).contentType(APPLICATION_JSON).content("{}"))
+        String tableToken = TestSecuritySupport.provisionTableToken(jdbcTemplate, table.tableId());
+        mockMvc.perform(post(sessionPath(table))
+                        .header("X-Table-Token", tableToken)
+                        .contentType(APPLICATION_JSON).content("{}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("RESTAURANT_CLOSED"));
 
@@ -123,6 +165,7 @@ class TableSessionControllerIntegrationTests {
                 table.restaurantId(),
                 active
         );
+        String token = active ? TestSecuritySupport.provisionTableToken(jdbcTemplate, table.tableId()) : null;
         for (DayOfWeek day : DayOfWeek.values()) {
             jdbcTemplate.update(
                     "INSERT INTO restaurant_operating_hours " +
@@ -132,7 +175,7 @@ class TableSessionControllerIntegrationTests {
                     day.getValue()
             );
         }
-        return table;
+        return new TestTable(table.restaurantId(), table.tableId(), token);
     }
 
     private TestTable createRestaurantOnly() {
@@ -146,7 +189,7 @@ class TableSessionControllerIntegrationTests {
                 """,
                 restaurantId
         );
-        return new TestTable(restaurantId, tableId);
+        return new TestTable(restaurantId, tableId, null);
     }
 
     private String sessionPath(TestTable table) {
@@ -156,6 +199,6 @@ class TableSessionControllerIntegrationTests {
         );
     }
 
-    private record TestTable(UUID restaurantId, UUID tableId) {
+    private record TestTable(UUID restaurantId, UUID tableId, String tableToken) {
     }
 }

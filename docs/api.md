@@ -2,9 +2,11 @@
 
 Base path: `/api/v1`
 
+The actor-by-actor route matrix, agreed access/payment defaults, missing frontend APIs, and release checklist are tracked in [the frontend API contract](frontend-api-contract.md).
+
 ## Local API documentation and security
 
-With the `local` profile active, Swagger UI is available at `/swagger-ui/index.html` and the OpenAPI document at `/v3/api-docs`. The local profile permits all requests for development; no JWT or session-token authentication is implemented yet. Other profiles do not use this permissive security configuration.
+With the `local` profile active, Swagger UI is available at `/swagger-ui/index.html` and the OpenAPI document at `/v3/api-docs`. The local profile permits all requests for development; no JWT, table QR capability, or route-role authorization is implemented yet. Other profiles do not use this permissive security configuration, but their framework-default authentication is not a configured staff identity or authorization model.
 
 The shared error handler returns the documented error envelope for not-found, validation, invalid-parameter, duplicate-request, invalid-state, provider, and unexpected errors.
 
@@ -73,7 +75,7 @@ Modifier `options` are returned as their stored JSONB value. The database does n
 
 The API responds with HTTP `201` and a session identifier, `OPEN` status, guest count, opening time, and the restaurant tax rate captured as an immutable session snapshot. Unknown or inactive restaurants return `404` (`RESTAURANT_NOT_FOUND`); missing, mismatched, or inactive tables return `404` (`TABLE_NOT_FOUND`). A second active session for the same table returns `409` (`ACTIVE_SESSION_EXISTS`). Invalid guest counts return `400` (`VALIDATION_FAILED`). An optional `X-Request-Id` header is recorded in the audit context.
 
-This endpoint currently identifies a table by its UUID only. QR-token issuance/validation and session-token authentication are not implemented; do not treat a table UUID or QR URL as authorization for a production ordering flow.
+This endpoint currently identifies a table by its UUID only. QR-token issuance/validation is not implemented; do not treat a table UUID or QR URL as authorization for a production ordering flow. The target capability and provisioning contract is defined in [the frontend API contract](frontend-api-contract.md).
 
 ## Submit an order round
 
@@ -94,11 +96,21 @@ This endpoint currently identifies a table by its UUID only. QR-token issuance/v
 }
 ```
 
-The server resolves only currently available items in the session's restaurant, validates modifier group membership and each group's configured selection bounds, and calculates prices/tax using the server-side menu data and session tax snapshot. Client prices and totals are not accepted. Modifier options used for ordering must have unique `code` values and valid `label` and non-negative numeric `price_delta` fields. The response is HTTP `201`, with a submission/round ID, item snapshots, `PENDING` status, currency, and calculated subtotal, tax, and total. `PENDING` means accepted and persisted; kitchen/POS delivery is not implemented yet.
+The server resolves only currently available items in the session's restaurant, validates modifier group membership and each group's configured selection bounds, and calculates prices/tax using the server-side menu data and session tax snapshot. Client prices and totals are not accepted. Modifier options used for ordering must have unique `code` values and valid `label` and non-negative numeric `price_delta` fields. The response is HTTP `201`, with a submission/round ID, item snapshots, `PENDING` status, currency, and calculated subtotal, tax, and total. `PENDING` means accepted and persisted; a Kitchen/POS outbox dispatcher is implemented, but production delivery configuration and integration authorization remain incomplete.
 
 Repeating the same key with the same request replays the stored submission; reusing that key with a different request returns HTTP `409` (`DUPLICATE_REQUEST`). Unknown sessions return `404` (`SESSION_NOT_FOUND`); foreign or unavailable items return `404` (`MENU_ITEM_NOT_FOUND`); invalid selections return `400` (`INVALID_ORDER_REQUEST`); and sessions that are not `OPEN` return HTTP `409` (`INVALID_STATE_TRANSITION`).
 
 `sourceClient` may be `WEB_QR`, `KIOSK`, or `STAFF`, but it is an audit/reporting label supplied by the caller—not authentication. QR/session credentials and authorization remain unimplemented, so this endpoint is not yet a production-secured public ordering flow.
+
+## Order management
+
+`GET /api/v1/sessions/{sessionId}/orders?page=0&size=20` returns paginated order submissions for a session, newest round first. The page size is limited to 100. Each submission includes its line items, status, currency, totals, tax breakdown, and modifier snapshots.
+
+`PATCH /api/v1/sessions/{sessionId}/orders/{submissionId}/items/{itemId}/status` changes a line item using `{"status":"SUBMITTED|KITCHEN|SERVED"}`. Allowed transitions are `PENDING → SUBMITTED → KITCHEN → SERVED`; setting an item to its existing status is idempotent. Invalid transitions return `409 INVALID_STATE_TRANSITION`.
+
+`POST /api/v1/sessions/{sessionId}/orders/{submissionId}/items/{itemId}/cancel` cancels a `PENDING`, `SUBMITTED`, or `KITCHEN` item. Cancellation is idempotent for an already-cancelled item. Items that are already `SERVED` cannot be cancelled. Unknown or mismatched sessions/submissions/items return `404` with `SESSION_NOT_FOUND`, `ORDER_SUBMISSION_NOT_FOUND`, or `ORDER_ITEM_NOT_FOUND`.
+
+All mutations set audit actor context and accept an optional `X-Request-Id`. Until authentication and staff roles are implemented, management mutations are intentionally unprotected and must not be exposed in production.
 
 ## Restaurant receipt settings
 
@@ -122,7 +134,7 @@ Repeating the same key with the same request replays the stored submission; reus
 
 The API stores an HTTPS logo URL; it does not upload, fetch, or proxy image files. Use a managed object-storage/CDN URL with appropriate cache/versioning behavior. The endpoint is intended for restaurant managers/admins, but role-based staff authorization is not implemented yet; do not expose it as a production management API until that access control is added. The local profile permits all requests.
 
-These are current settings only. Payment completion, immutable issued-receipt snapshots, and receipt retrieval are not implemented. When receipts are added, snapshot the settings, logo asset version/reference, order/tax breakdown, payment references, and fiscal identifiers at issuance so later branding changes cannot alter a historical receipt.
+These are current settings for future issuance. Payment completion and immutable receipt snapshots are implemented: the issued receipt stores a JSONB snapshot of the settings and exact order lines at the time of full payment, so later branding changes cannot alter a historical receipt.
 
 ## Restaurant operating hours
 
@@ -144,3 +156,21 @@ Intervals are local wall-clock times in the restaurant timezone. A close time ea
 `POST /api/v1/restaurants/{restaurantId}/hours/exceptions` creates one exception per date. A closure uses `isClosed: true` with no times; special hours use `isClosed: false` and one open/close interval. `DELETE /api/v1/restaurants/{restaurantId}/hours/exceptions/{exceptionDate}` removes that date's exception. An exception overrides that date's weekly intervals. Overnight hours belong to the date they start on, so a next-day closure does not cancel the previous day's overnight spillover. Duplicate exception dates return `409` (`CALENDAR_EXCEPTION_EXISTS`); missing dates return `404` (`CALENDAR_EXCEPTION_NOT_FOUND`).
 
 Both opening a new table session and submitting a new order are blocked with `409` (`RESTAURANT_CLOSED`) when current local hours are closed. Exact idempotent order retries are replayed before checking current hours. GET is intended to be guest-readable and schedule/exception writes are intended for managers/admins, but no route-specific security/role rules are implemented; only the local profile explicitly permits all requests. Configure access control before production. Business-day accounting semantics are deferred.
+
+## Payments and receipts
+
+`POST /api/v1/sessions/{sessionId}/payments` accepts `amount`, `method`, optional `providerCode` and `externalRef`, and requires `Idempotency-Key` (1–64 characters). Methods are `CASH`, `CARD`, `QR_PAY`, `IC_CARD`, `MOBILE_MONEY`, or `OTHER`. `MOBILE_MONEY` requires `providerCode`; client-amount overpayment is rejected. The remaining balance is calculated server-side from order submission totals minus completed payments. Partial payments leave the session `BILLED`; full payment marks it `PAID` and issues an immutable receipt.
+
+The same payment key replayed for the same session returns the original payment. Reuse for another session returns `409 DUPLICATE_REQUEST`. Missing sessions return `404 SESSION_NOT_FOUND`; invalid amounts/provider combinations return `400 INVALID_PAYMENT_REQUEST`; and already-paid/closed sessions return `409 INVALID_STATE_TRANSITION`.
+
+`GET /api/v1/sessions/{sessionId}/receipt` returns the session's issued receipt. `GET /api/v1/receipts/{receiptId}` retrieves a receipt by ID. Both return a snapshot containing restaurant/legal branding, receipt number, payment/session IDs, issue time, order total and final paid amount. Fiscal-provider submission is separate and not yet implemented.
+
+## Kitchen/POS outbox
+
+Order submission atomically creates a `PENDING` outbox event with a stable idempotency key. When `kitchen-pos.dispatch.enabled` is true and `kitchen-pos.base-url` is configured, the dispatcher sends the event to the provider's `/orders` endpoint. A 2xx response acknowledges the event; errors are retried with bounded exponential backoff and the event is marked failed after the attempt limit. Configure provider settings and credentials through deployment secrets; these routes do not yet have integration-specific authentication.
+
+- `GET /api/v1/sessions/{sessionId}/orders/{submissionId}/integration` returns the event status and delivery metadata.
+- `POST /api/v1/integrations/kitchen-pos/acknowledgements` accepts `outboxId`, `providerReference`, `acknowledgedAt`, and optional `status` (only `ACKNOWLEDGED` is accepted).
+- `POST /api/v1/integrations/kitchen-pos/outbox/{outboxId}/retry` schedules a manual retry.
+
+These are implemented integration operations, not guest or employee frontend routes. Add provider authentication, restaurant scoping, and operational recovery procedures before production exposure.

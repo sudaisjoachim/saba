@@ -130,5 +130,29 @@ public class OrderItem {
     public BigDecimal getLineSubtotal() { return lineSubtotal; }
     public BigDecimal getLineTaxAmount() { return lineTaxAmount; }
     public BigDecimal getLineTotal() { return lineTotal; }
-}
+    public int getRoundNumber() { return roundNumber; }
 
+    public void transitionStatus(OrderItemStatus nextStatus) {
+        if (status == nextStatus) {
+            return;
+        }
+        if (!status.canTransitionTo(nextStatus)) {
+            throw new com.saba.api.exception.InvalidStateTransitionException(
+                    "Order item cannot transition from %s to %s.".formatted(status, nextStatus)
+            );
+        }
+        this.status = nextStatus;
+    }
+
+    public void cancel() {
+        if (status == OrderItemStatus.CANCELLED) {
+            return;
+        }
+        if (!status.canTransitionTo(OrderItemStatus.CANCELLED)) {
+            throw new com.saba.api.exception.InvalidStateTransitionException(
+                    "Order item cannot be cancelled from %s.".formatted(status)
+            );
+        }
+        this.status = OrderItemStatus.CANCELLED;
+    }
+}

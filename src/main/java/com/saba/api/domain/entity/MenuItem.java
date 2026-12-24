@@ -66,6 +66,36 @@ public class MenuItem {
     protected MenuItem() {
     }
 
+    public MenuItem(UUID restaurantId, MenuCategory category, String sku, String name, String description,
+                    String imageUrl, BigDecimal price, BigDecimal taxRate, String taxCode,
+                    boolean available, int sortOrder) {
+        this.restaurantId = restaurantId;
+        this.category = category;
+        this.sku = sku;
+        this.name = name;
+        this.description = description;
+        this.imageUrl = imageUrl;
+        this.price = price;
+        this.taxRate = taxRate;
+        this.taxCode = taxCode;
+        this.available = available;
+        this.sortOrder = sortOrder;
+    }
+
+    public void update(MenuCategory category, String sku, String name, String description, String imageUrl,
+                       BigDecimal price, BigDecimal taxRate, String taxCode, boolean available, int sortOrder) {
+        this.category = category;
+        this.sku = sku;
+        this.name = name;
+        this.description = description;
+        this.imageUrl = imageUrl;
+        this.price = price;
+        this.taxRate = taxRate;
+        this.taxCode = taxCode;
+        this.available = available;
+        this.sortOrder = sortOrder;
+    }
+
     public UUID getId() {
         return id;
     }

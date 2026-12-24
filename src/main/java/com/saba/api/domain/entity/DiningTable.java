@@ -2,6 +2,8 @@ package com.saba.api.domain.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
@@ -12,6 +14,7 @@ import java.util.UUID;
 public class DiningTable {
 
     @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     @Column(name = "restaurant_id", nullable = false)
@@ -20,7 +23,27 @@ public class DiningTable {
     @Column(name = "is_active", nullable = false)
     private boolean active;
 
+    @Column(name = "qr_token_version", nullable = false)
+    private int qrTokenVersion;
+
+    @Column(name = "qr_token_hash")
+    private byte[] qrTokenHash;
+
+    @Column(name = "table_number", nullable = false, length = 20)
+    private String tableNumber;
+
+    @Column(nullable = false)
+    private int seats;
+
     protected DiningTable() {
+    }
+
+    public DiningTable(UUID restaurantId, String tableNumber, int seats) {
+        this.restaurantId = restaurantId;
+        this.tableNumber = tableNumber;
+        this.seats = seats;
+        this.active = true;
+        this.qrTokenVersion = 1;
     }
 
     public UUID getId() {
@@ -33,5 +56,35 @@ public class DiningTable {
 
     public boolean isActive() {
         return active;
+    }
+
+    public int getQrTokenVersion() {
+        return qrTokenVersion;
+    }
+
+    public byte[] getQrTokenHash() {
+        return qrTokenHash == null ? null : qrTokenHash.clone();
+    }
+
+    public String getTableNumber() {
+        return tableNumber;
+    }
+
+    public int getSeats() {
+        return seats;
+    }
+
+    public void rotateQrToken(byte[] tokenHash) {
+        if (tokenHash == null || tokenHash.length != 32) {
+            throw new IllegalArgumentException("A table QR token verifier must be 32 bytes.");
+        }
+        this.qrTokenVersion = Math.addExact(qrTokenVersion, 1);
+        this.qrTokenHash = tokenHash.clone();
+    }
+
+    public void update(String tableNumber, int seats, boolean active) {
+        this.tableNumber = tableNumber;
+        this.seats = seats;
+        this.active = active;
     }
 }

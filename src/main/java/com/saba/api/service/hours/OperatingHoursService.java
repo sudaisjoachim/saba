@@ -1,5 +1,6 @@
 package com.saba.api.service.hours;
 
+import com.saba.api.audit.AuditContextSetter;
 import com.saba.api.domain.entity.Restaurant;
 import com.saba.api.domain.entity.RestaurantCalendarException;
 import com.saba.api.domain.entity.RestaurantOperatingHours;
@@ -17,6 +18,8 @@ import com.saba.api.exception.RestaurantClosedException;
 import com.saba.api.repository.RestaurantCalendarExceptionRepository;
 import com.saba.api.repository.RestaurantOperatingHoursRepository;
 import com.saba.api.repository.RestaurantRepository;
+import com.saba.api.security.RestaurantRoleAuthorizer;
+import com.saba.api.security.StaffRole;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,18 +48,24 @@ public class OperatingHoursService {
     private final RestaurantCalendarExceptionRepository exceptionRepository;
     private final OperatingHoursCalculator calculator;
     private final Clock clock;
+    private final RestaurantRoleAuthorizer roleAuthorizer;
+    private final AuditContextSetter auditContextSetter;
 
     public OperatingHoursService(
             RestaurantRepository restaurantRepository,
             RestaurantOperatingHoursRepository hoursRepository,
             RestaurantCalendarExceptionRepository exceptionRepository,
-            Clock clock
+            Clock clock,
+            RestaurantRoleAuthorizer roleAuthorizer,
+            AuditContextSetter auditContextSetter
     ) {
         this.restaurantRepository = restaurantRepository;
         this.hoursRepository = hoursRepository;
         this.exceptionRepository = exceptionRepository;
         this.calculator = new OperatingHoursCalculator();
         this.clock = clock;
+        this.roleAuthorizer = roleAuthorizer;
+        this.auditContextSetter = auditContextSetter;
     }
 
     @Transactional(readOnly = true)
@@ -98,6 +107,8 @@ public class OperatingHoursService {
             UUID restaurantId,
             UpdateOperatingHoursRequest request
     ) {
+        String actorId = roleAuthorizer.require(restaurantId, StaffRole.MANAGER);
+        auditContextSetter.setActor("STAFF", actorId, null);
         Restaurant restaurant = requireActiveRestaurant(restaurantId, true);
         validateWeeklyHours(request.weeklyHours());
         if (request.timezone() != null) {
@@ -121,6 +132,8 @@ public class OperatingHoursService {
 
     @Transactional
     public CalendarExceptionResponse addException(UUID restaurantId, CalendarExceptionRequest request) {
+        String actorId = roleAuthorizer.require(restaurantId, StaffRole.MANAGER);
+        auditContextSetter.setActor("STAFF", actorId, null);
         Restaurant restaurant = requireActiveRestaurant(restaurantId, true);
         validateException(request);
         LocalDate localToday = LocalDate.now(clock.withZone(zoneId(restaurant)));
@@ -144,6 +157,8 @@ public class OperatingHoursService {
 
     @Transactional
     public void deleteException(UUID restaurantId, LocalDate exceptionDate) {
+        String actorId = roleAuthorizer.require(restaurantId, StaffRole.MANAGER);
+        auditContextSetter.setActor("STAFF", actorId, null);
         requireActiveRestaurant(restaurantId, true);
         if (exceptionRepository.findByRestaurantIdAndExceptionDate(restaurantId, exceptionDate).isEmpty()) {
             throw new ResourceNotFoundException(

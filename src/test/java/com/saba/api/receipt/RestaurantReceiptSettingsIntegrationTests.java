@@ -1,5 +1,6 @@
 package com.saba.api.receipt;
 
+import com.saba.api.security.TestSecuritySupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -49,6 +50,7 @@ class RestaurantReceiptSettingsIntegrationTests {
                 """;
 
         mockMvc.perform(put(settingsPath(restaurantId))
+                        .with(TestSecuritySupport.staff(restaurantId, "MANAGER"))
                         .contentType(APPLICATION_JSON)
                         .content(request))
                 .andExpect(status().isOk())
@@ -59,7 +61,8 @@ class RestaurantReceiptSettingsIntegrationTests {
                 .andExpect(jsonPath("$.logoUrl").value("https://cdn.example.com/brand/logo-v1.webp"))
                 .andExpect(jsonPath("$.updatedAt").isNotEmpty());
 
-        mockMvc.perform(get(settingsPath(restaurantId)))
+        mockMvc.perform(get(settingsPath(restaurantId))
+                        .with(TestSecuritySupport.staff(restaurantId, "MANAGER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.legalName").value("Saba Dining Ltd"))
                 .andExpect(jsonPath("$.footerText").value("Murakoze!"));
@@ -100,6 +103,7 @@ class RestaurantReceiptSettingsIntegrationTests {
                 """;
 
         mockMvc.perform(put(settingsPath(restaurantId))
+                        .with(TestSecuritySupport.staff(restaurantId, "MANAGER"))
                         .contentType(APPLICATION_JSON)
                         .content(request))
                 .andExpect(status().isBadRequest())
@@ -115,6 +119,7 @@ class RestaurantReceiptSettingsIntegrationTests {
                 """;
 
         mockMvc.perform(put(settingsPath(restaurantId))
+                        .with(TestSecuritySupport.staff(restaurantId, "MANAGER"))
                         .contentType(APPLICATION_JSON)
                         .content(request))
                 .andExpect(status().isBadRequest())
@@ -125,7 +130,8 @@ class RestaurantReceiptSettingsIntegrationTests {
     void getReturnsNotFoundUntilSettingsAreConfigured() throws Exception {
         UUID restaurantId = createRestaurant();
 
-        mockMvc.perform(get(settingsPath(restaurantId)))
+        mockMvc.perform(get(settingsPath(restaurantId))
+                        .with(TestSecuritySupport.staff(restaurantId, "MANAGER")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("RECEIPT_SETTINGS_NOT_FOUND"));
     }
@@ -140,6 +146,7 @@ class RestaurantReceiptSettingsIntegrationTests {
                 {"legalName":"Saba Dining Ltd","logoUrl":"%s","taxIdentifierLabel":"%s","taxIdentifier":"%s"}
                 """.formatted(logoUrl, taxIdentifierLabel, taxIdentifier);
         return mockMvc.perform(put(settingsPath(restaurantId))
+                .with(TestSecuritySupport.staff(restaurantId, "MANAGER"))
                 .contentType(APPLICATION_JSON)
                 .content(request));
     }

@@ -59,6 +59,7 @@ class RestaurantReceiptSettingsIntegrationTests {
                 .andExpect(jsonPath("$.taxIdentifierLabel").value("TIN"))
                 .andExpect(jsonPath("$.taxIdentifier").value("1234567890"))
                 .andExpect(jsonPath("$.logoUrl").value("https://cdn.example.com/brand/logo-v1.webp"))
+                .andExpect(jsonPath("$.createdAt").isNotEmpty())
                 .andExpect(jsonPath("$.updatedAt").isNotEmpty());
 
         mockMvc.perform(get(settingsPath(restaurantId))

@@ -19,6 +19,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -40,6 +41,22 @@ public class MenuManagementService {
         this.itemRepository = itemRepository;
         this.roleAuthorizer = roleAuthorizer;
         this.auditContextSetter = auditContextSetter;
+    }
+
+    @Transactional(readOnly = true)
+    public List<MenuCategoryAdminResponse> listCategories(UUID restaurantId) {
+        roleAuthorizer.require(restaurantId, StaffRole.MANAGER);
+        requireRestaurant(restaurantId);
+        return categoryRepository.findByRestaurantIdOrderBySortOrderAscIdAsc(restaurantId).stream()
+                .map(this::toCategory).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<MenuItemAdminResponse> listItems(UUID restaurantId) {
+        roleAuthorizer.require(restaurantId, StaffRole.MANAGER);
+        requireRestaurant(restaurantId);
+        return itemRepository.findByRestaurantIdOrderBySortOrderAscIdAsc(restaurantId).stream()
+                .map(this::toItem).toList();
     }
 
     @Transactional
@@ -114,12 +131,14 @@ public class MenuManagementService {
     }
 
     private MenuCategoryAdminResponse toCategory(MenuCategory category) {
-        return new MenuCategoryAdminResponse(category.getId(), category.getRestaurantId(), category.getName(), category.getSortOrder(), category.isActive());
+        return new MenuCategoryAdminResponse(category.getId(), category.getRestaurantId(), category.getName(),
+                category.getSortOrder(), category.isActive(), category.getCreatedAt(), category.getUpdatedAt());
     }
 
     private MenuItemAdminResponse toItem(MenuItem item) {
         return new MenuItemAdminResponse(item.getId(), item.getRestaurantId(), item.getCategory().getId(), item.getSku(), item.getName(),
-                item.getDescription(), item.getImageUrl(), item.getPrice(), item.getTaxRate(), item.getTaxCode(), item.isAvailable(), item.getSortOrder());
+                item.getDescription(), item.getImageUrl(), item.getPrice(), item.getTaxRate(), item.getTaxCode(),
+                item.isAvailable(), item.getSortOrder(), item.getCreatedAt(), item.getUpdatedAt());
     }
 }
 

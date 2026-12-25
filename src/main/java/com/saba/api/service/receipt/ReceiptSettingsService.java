@@ -151,6 +151,7 @@ public class ReceiptSettingsService {
                 settings.getWebsite(),
                 settings.getHeaderText(),
                 settings.getFooterText(),
+                settings.getCreatedAt(),
                 settings.getUpdatedAt()
         );
     }

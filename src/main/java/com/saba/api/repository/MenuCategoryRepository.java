@@ -13,5 +13,7 @@ public interface MenuCategoryRepository extends JpaRepository<MenuCategory, UUID
     @EntityGraph(attributePaths = {"items", "items.modifierGroups"})
     List<MenuCategory> findDistinctByRestaurantIdAndActiveTrueOrderBySortOrderAscIdAsc(UUID restaurantId);
 
+    List<MenuCategory> findByRestaurantIdOrderBySortOrderAscIdAsc(UUID restaurantId);
+
     Optional<MenuCategory> findByIdAndRestaurantId(UUID id, UUID restaurantId);
 }

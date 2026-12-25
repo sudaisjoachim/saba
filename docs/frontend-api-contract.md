@@ -99,6 +99,10 @@ Implemented in the current codebase:
 - Employee restaurant order queue: `GET /api/v1/restaurants/{restaurantId}/orders`.
 - Manager table list/create/update: `GET/POST/PUT /api/v1/restaurants/{restaurantId}/tables[/...]`.
 - Manager menu category/item create/update routes under `/api/v1/restaurants/{restaurantId}/menu`.
+- Manager menu administration reads: `GET /api/v1/restaurants/{restaurantId}/menu/categories` and `GET /api/v1/restaurants/{restaurantId}/menu/items` include inactive categories and unavailable items. Existing `PUT` routes restore them using `active` or `available`. Table listing already includes inactive tables.
+- Table, menu administration, and receipt-settings responses expose creation and update timestamps. `createdAt` for receipt settings predating V15 can be null; pre-V15 update timestamps may not reflect the last historical change.
+
+UAT cleanup and an audit-history API are not implemented. Retention and deletion of UAT financial and audit records require a separate approved policy.
 
 External/launch-dependent slices:
 

@@ -52,6 +52,9 @@ Migrations live in `src/main/resources/db/migration/` and run in order:
 | V6 | `V6__attach_audit_triggers.sql` | Triggers for menu items, sessions, order lines, and payments |
 | V7 | `V7__add_payment_providers_and_fiscal_submissions.sql` | Country/tax codes, multiple branch payment providers, asynchronous fiscal queue |
 | V8 | `V8__require_explicit_restaurant_country_and_fiscal_provider.sql` | Require jurisdiction and fiscal provider when creating new branches |
+| V9–V14 | Subsequent migrations | Order submissions, receipt settings, hours, receipts, outbox, and table QR credentials |
+| V15 | `V15__consistent_audit_and_timestamps.sql` | Database-managed update timestamps and expanded audit coverage |
+| V16 | `V16__redact_additional_audit_payloads.sql` | Exclude additional integration payloads from new audit snapshots |
 
 The V1 migration provisions `pgcrypto` for `gen_random_uuid()`. The Flyway database role must be allowed to create the extension, or the extension must be provisioned by an administrator before migration.
 
@@ -85,7 +88,9 @@ This schema is a generic integration boundary, not a certified Rwanda EBM implem
 
 ### Audit records
 
-`audit_logs` records before/after JSON images and changed column names for selected business tables. The trigger assumes each attached table has an `id` column. Do not audit secrets, session tokens, or unnecessary personal data. Restrict application-role access to append/read operations; use a separate migration owner role.
+`audit_logs` records before/after JSON images and changed column names for business tables. Receipt settings use `restaurant_id` as their row key; other audited tables use `id`. From V16, the audit function excludes QR token hashes, idempotency keys, request hashes, provider signatures, QR payloads and integration payloads from new audit snapshots. It does not rewrite existing audit records. Other snapshots may contain personal or financial data, so restrict access and establish retention and redaction policies before production. Restrict application-role access to append/read operations; use a separate migration owner role.
+
+Database triggers update `updated_at` on changes to mutable business records, including direct SQL updates. Creation defaults and these triggers apply going forward; pre-V15 `updated_at` values are not reliable evidence of the last edit. Historical receipt-settings creation times and historical update times for modifier groups and operating-hours records were not recorded and remain null until known through a new insert or update. Immutable order submissions and issued receipts retain creation/issuance timestamps rather than a general update timestamp.
 
 ## 5. Audit actor context
 
@@ -95,7 +100,7 @@ Call `setActor` at the start of modifying `@Transactional` service methods that 
 
 ## 6. Operational and review notes
 
-- `updated_at` has an insert default only. Application updates must maintain it, or a later migration should add an update trigger.
+- Determine retention, access controls, and handling of existing audit snapshots separately; V15 does not purge or rewrite historical audit data.
 - Confirm session state transitions, whether `PAID` blocks a new session, split/partial payments, and payment idempotency scope.
 - Define modifier `price_delta` precision and persist the full price/modifier snapshot at order submission.
 - Confirm which tax codes, provider IDs, fiscal receipt lifecycle, and payment confirmation callbacks apply in each country. Do not mark a session paid until the configured payment flow confirms completion.

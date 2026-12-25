@@ -1,5 +1,6 @@
 package com.saba.api.menu;
 
+import com.saba.api.security.TestSecuritySupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -12,8 +13,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -104,6 +107,80 @@ class MenuControllerIntegrationTests {
                 .andExpect(jsonPath("$.categories[0].items[0].price").value(2500.0))
                 .andExpect(jsonPath("$.categories[0].items[0].modifierGroups[0].id").value(modifierGroupId.toString()))
                 .andExpect(jsonPath("$.categories[0].items[0].modifierGroups[0].options[0].code").value("MILD"));
+    }
+
+    @Test
+    @Transactional
+    void managerCanListAndRestoreInactiveMenuDataWithinTheirRestaurant() throws Exception {
+        UUID restaurantId = UUID.randomUUID();
+        UUID otherRestaurantId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        UUID itemId = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO restaurants (id, name, country_code, currency_code, default_tax_rate, timezone, fiscal_provider_code)
+                VALUES (?, 'Menu administration', 'RW', 'RWF', 0, 'Africa/Kigali', 'NONE'),
+                       (?, 'Other restaurant', 'RW', 'RWF', 0, 'Africa/Kigali', 'NONE')
+                """, restaurantId, otherRestaurantId);
+        jdbcTemplate.update("""
+                INSERT INTO menu_categories (id, restaurant_id, name, is_active)
+                VALUES (?, ?, 'Archived', FALSE), (?, ?, 'Other', FALSE)
+                """, categoryId, restaurantId, UUID.randomUUID(), otherRestaurantId);
+        jdbcTemplate.update("""
+                INSERT INTO menu_items (id, restaurant_id, category_id, name, price, is_available)
+                VALUES (?, ?, ?, 'Unavailable', 100, FALSE)
+                """, itemId, restaurantId, categoryId);
+
+        String base = "/api/v1/restaurants/" + restaurantId + "/menu";
+        mockMvc.perform(get(base + "/categories").with(TestSecuritySupport.staff(restaurantId, "MANAGER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].active").value(false))
+                .andExpect(jsonPath("$[0].createdAt").isNotEmpty())
+                .andExpect(jsonPath("$[0].updatedAt").isNotEmpty());
+        mockMvc.perform(get(base + "/items").with(TestSecuritySupport.staff(restaurantId, "MANAGER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].available").value(false))
+                .andExpect(jsonPath("$[0].createdAt").isNotEmpty());
+        mockMvc.perform(get(base + "/items").with(TestSecuritySupport.staff(restaurantId, "EMPLOYEE")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get(base + "/categories").with(TestSecuritySupport.staff(otherRestaurantId, "MANAGER")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get(base + "/items")).andExpect(status().isUnauthorized());
+
+        var restoredCategory = mockMvc.perform(put(base + "/categories/" + categoryId)
+                        .with(TestSecuritySupport.staff(restaurantId, "MANAGER"))
+                        .header("X-Request-Id", "restore-category")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"name":"Archived","sortOrder":0,"active":true}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.updatedAt").isNotEmpty())
+                .andReturn();
+        String updatedAt = com.jayway.jsonpath.JsonPath.read(restoredCategory.getResponse().getContentAsString(), "$.updatedAt");
+        java.time.Instant storedUpdatedAt = jdbcTemplate.queryForObject(
+                "SELECT updated_at FROM menu_categories WHERE id = ?",
+                (resultSet, rowNumber) -> resultSet.getTimestamp(1).toInstant(), categoryId);
+        org.junit.jupiter.api.Assertions.assertEquals(storedUpdatedAt, java.time.Instant.parse(updatedAt));
+        mockMvc.perform(put(base + "/items/" + itemId)
+                        .with(TestSecuritySupport.staff(restaurantId, "MANAGER"))
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"categoryId":"%s","name":"Unavailable","price":100,"available":true,"sortOrder":0}
+                                """.formatted(categoryId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.available").value(true));
+        mockMvc.perform(get(base))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categories[0].items[0].id").value(itemId.toString()));
+
+        org.junit.jupiter.api.Assertions.assertEquals(1, jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM audit_logs
+                WHERE table_name = 'menu_categories' AND row_pk = ? AND action = 'UPDATE'
+                  AND actor_type = 'STAFF' AND actor_id IS NOT NULL AND request_id = 'restore-category'
+                """, Integer.class, categoryId.toString()));
     }
 
     @Test

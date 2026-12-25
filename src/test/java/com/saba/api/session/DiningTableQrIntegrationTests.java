@@ -19,6 +19,7 @@ import java.util.UUID;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -68,6 +69,17 @@ class DiningTableQrIntegrationTests {
         );
         org.junit.jupiter.api.Assertions.assertEquals(expectedVerifier, storedVerifier);
         org.junit.jupiter.api.Assertions.assertNotEquals(secondToken, storedVerifier);
+        org.junit.jupiter.api.Assertions.assertEquals(0, jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM audit_logs
+                WHERE table_name = 'dining_tables' AND row_pk = ?
+                  AND (COALESCE(jsonb_exists(old_data, 'qr_token_hash'), false)
+                       OR COALESCE(jsonb_exists(new_data, 'qr_token_hash'), false))
+                """, Integer.class, fixture.tableId().toString()));
+        org.junit.jupiter.api.Assertions.assertEquals(2, jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM audit_logs
+                WHERE table_name = 'dining_tables' AND row_pk = ? AND action = 'UPDATE'
+                  AND actor_type = 'STAFF' AND actor_id IS NOT NULL
+                """, Integer.class, fixture.tableId().toString()));
 
         String sessionsPath = "/api/v1/restaurants/%s/tables/%s/sessions"
                 .formatted(fixture.restaurantId(), fixture.tableId());
@@ -99,6 +111,47 @@ class DiningTableQrIntegrationTests {
         org.junit.jupiter.api.Assertions.assertEquals(1, jdbcTemplate.queryForObject(
                 "SELECT qr_token_version FROM dining_tables WHERE id = ?", Integer.class, fixture.tableId()
         ));
+    }
+
+    @Test
+    @Transactional
+    void managerCanDeactivateAndRestoreTableWithDatabaseTimestamps() throws Exception {
+        Fixture fixture = createFixture();
+        String base = "/api/v1/restaurants/" + fixture.restaurantId() + "/tables";
+        var created = mockMvc.perform(post(base)
+                        .with(TestSecuritySupport.staff(fixture.restaurantId(), "MANAGER"))
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"tableNumber":"T2","seats":4,"active":true}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.createdAt").isNotEmpty())
+                .andExpect(jsonPath("$.updatedAt").isNotEmpty())
+                .andReturn();
+        String tableId = com.jayway.jsonpath.JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+        mockMvc.perform(put(base + "/" + tableId)
+                        .with(TestSecuritySupport.staff(fixture.restaurantId(), "MANAGER"))
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"tableNumber":"T2","seats":4,"active":false}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false))
+                .andExpect(jsonPath("$.updatedAt").isNotEmpty());
+        mockMvc.perform(get(base).with(TestSecuritySupport.staff(fixture.restaurantId(), "MANAGER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[1].active").value(false));
+        mockMvc.perform(put(base + "/" + tableId)
+                        .with(TestSecuritySupport.staff(fixture.restaurantId(), "MANAGER"))
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"tableNumber":"T2","seats":4,"active":true}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true));
+        org.junit.jupiter.api.Assertions.assertEquals(Boolean.TRUE, jdbcTemplate.queryForObject("""
+                SELECT updated_at > created_at FROM dining_tables WHERE id = ?::uuid
+                """, Boolean.class, tableId));
     }
 
     private Fixture createFixture() {

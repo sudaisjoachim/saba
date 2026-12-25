@@ -21,6 +21,7 @@ public class ApiSecurityConfig {
                         .accessDeniedHandler(errorWriter::forbidden))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/order/**", "/guest-ordering/**").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/restaurants/*/menu",
                                 "/api/v1/restaurants/*/hours").permitAll()

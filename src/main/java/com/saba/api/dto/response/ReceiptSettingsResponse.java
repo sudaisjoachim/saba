@@ -16,6 +16,7 @@ public record ReceiptSettingsResponse(
         String website,
         String headerText,
         String footerText,
+        Instant createdAt,
         Instant updatedAt
 ) {
 }

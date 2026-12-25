@@ -124,6 +124,14 @@ class OrderSubmissionIntegrationTests {
         org.junit.jupiter.api.Assertions.assertEquals(1, orderItemCount);
         org.junit.jupiter.api.Assertions.assertEquals(1, outboxCount);
         org.junit.jupiter.api.Assertions.assertEquals("PENDING", outboxStatus);
+        org.junit.jupiter.api.Assertions.assertEquals(1, jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM audit_logs a
+                JOIN kitchen_pos_outbox o ON a.row_pk = o.id::text
+                WHERE a.table_name = 'kitchen_pos_outbox' AND o.submission_id = ?
+                  AND a.action = 'INSERT'
+                  AND NOT jsonb_exists(a.new_data, 'payload')
+                  AND NOT jsonb_exists(a.new_data, 'idempotency_key')
+                """, Integer.class, UUID.fromString(submissionId)));
     }
 
     @Test

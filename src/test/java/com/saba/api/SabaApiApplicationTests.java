@@ -94,4 +94,36 @@ class SabaApiApplicationTests {
 
         assertEquals(2, providerCount);
     }
+
+    @Test
+    @Transactional
+    void updatesRefreshTimestampsAndAuditReceiptSettingsByRestaurantId() {
+        UUID restaurantId = jdbcTemplate.queryForObject(
+                """
+                INSERT INTO restaurants (name, country_code, currency_code, default_tax_rate, timezone, fiscal_provider_code)
+                VALUES ('Audit test', 'RW', 'RWF', 0, 'Africa/Kigali', 'NONE')
+                RETURNING id
+                """, UUID.class);
+        jdbcTemplate.update("""
+                INSERT INTO menu_categories (restaurant_id, name, created_at, updated_at)
+                VALUES (?, 'Before', '2000-01-01T00:00:00Z', '2000-01-01T00:00:00Z')
+                """, restaurantId);
+        jdbcTemplate.update("UPDATE menu_categories SET name = 'After' WHERE restaurant_id = ?", restaurantId);
+        assertEquals(Boolean.TRUE, jdbcTemplate.queryForObject("""
+                SELECT created_at = '2000-01-01T00:00:00Z'::timestamptz AND updated_at > created_at
+                FROM menu_categories WHERE restaurant_id = ?
+                """, Boolean.class, restaurantId));
+        jdbcTemplate.update("UPDATE menu_categories SET name = name WHERE restaurant_id = ?", restaurantId);
+        assertEquals(1, jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM audit_logs WHERE table_name = 'menu_categories' AND action = 'UPDATE'
+                  AND new_data->>'restaurant_id' = ?
+                """, Integer.class, restaurantId.toString()));
+
+        jdbcTemplate.update("INSERT INTO restaurant_receipt_settings (restaurant_id, legal_name) VALUES (?, 'Test')", restaurantId);
+        jdbcTemplate.update("UPDATE restaurant_receipt_settings SET legal_name = 'Updated' WHERE restaurant_id = ?", restaurantId);
+        assertEquals(1, jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM audit_logs WHERE table_name = 'restaurant_receipt_settings'
+                AND row_pk = ? AND action = 'UPDATE'
+                """, Integer.class, restaurantId.toString()));
+    }
 }

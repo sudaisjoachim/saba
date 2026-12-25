@@ -91,7 +91,8 @@ public class DiningTableManagementService {
     private DiningTableResponse toResponse(DiningTable table) {
         return new DiningTableResponse(
                 table.getId(), table.getRestaurantId(), table.getTableNumber(), table.getSeats(),
-                table.isActive(), table.getQrTokenVersion(), table.getQrTokenHash() != null
+                table.isActive(), table.getQrTokenVersion(), table.getQrTokenHash() != null,
+                table.getCreatedAt(), table.getUpdatedAt()
         );
     }
 }

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#218b3a">
+    <title>Table ordering</title>
+    <link rel="stylesheet" th:href="@{/guest-ordering/ordering.css}">
+    <script defer th:src="@{/guest-ordering/ordering.js}"></script>
+</head>
+<body>
+<main id="ordering-app"
+      class="ordering-app"
+      th:attr="data-restaurant-id=${restaurantId},data-table-id=${tableId},data-table-number=${tableNumber}">
+    <header class="top-bar">
+        <strong class="brand">Saba</strong>
+        <span class="table-label">Table <span id="table-number"></span></span>
+    </header>
+
+    <div class="step-track" aria-label="Ordering steps">
+        <div class="step" data-step="1"><span>1</span><small>Start</small></div>
+        <div class="step" data-step="2"><span>2</span><small>Guests</small></div>
+        <div class="step" data-step="3"><span>3</span><small>Items</small></div>
+        <div class="step" data-step="4"><span>4</span><small>Order</small></div>
+    </div>
+
+    <div id="notice" class="notice" role="alert" hidden></div>
+
+    <section class="screen welcome-screen" data-screen="welcome">
+        <div class="welcome-mark" aria-hidden="true">S</div>
+        <p class="eyebrow">Welcome</p>
+        <h1>Order from your table</h1>
+        <p class="intro">Use the item numbers printed in the menu book. Your order will be sent directly to the restaurant.</p>
+        <p class="table-card">Table <strong class="table-number-value"></strong></p>
+        <button id="start-order" class="button button-primary button-large" type="button">Start ordering</button>
+        <p class="small-note">This table QR lets you order for this table. No account is needed.</p>
+    </section>
+
+    <section class="screen" data-screen="party" hidden>
+        <p class="eyebrow">Step 2</p>
+        <h1>How many guests?</h1>
+        <p class="intro">Choose the number of people at the table.</p>
+        <div class="guest-grid" aria-label="Number of guests">
+            <button type="button" class="guest-choice" data-guests="1">1</button>
+            <button type="button" class="guest-choice" data-guests="2">2</button>
+            <button type="button" class="guest-choice" data-guests="3">3</button>
+            <button type="button" class="guest-choice" data-guests="4">4</button>
+            <button type="button" class="guest-choice" data-guests="5">5</button>
+            <button type="button" class="guest-choice" data-guests="6">6</button>
+            <button type="button" class="guest-choice" data-guests="7">7</button>
+            <button type="button" class="guest-choice" data-guests="8">8</button>
+            <button type="button" class="guest-choice guest-choice-many" data-guests="9">9+</button>
+        </div>
+    </section>
+
+    <section class="screen" data-screen="code" hidden>
+        <p class="eyebrow">Step 3</p>
+        <h1>Enter a menu item number</h1>
+        <p class="intro">Find the green item number in the paper menu.</p>
+        <label class="visually-hidden" for="item-code">Menu item number</label>
+        <input id="item-code" class="code-display" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="20" autocomplete="off" placeholder="Item number">
+        <div class="number-pad" aria-label="Number pad">
+            <button type="button" data-digit="1">1</button><button type="button" data-digit="2">2</button><button type="button" data-digit="3">3</button>
+            <button type="button" data-digit="4">4</button><button type="button" data-digit="5">5</button><button type="button" data-digit="6">6</button>
+            <button type="button" data-digit="7">7</button><button type="button" data-digit="8">8</button><button type="button" data-digit="9">9</button>
+            <span class="number-pad-spacer" aria-hidden="true"></span><button type="button" data-digit="0">0</button><button id="clear-code" class="key-secondary" type="button" aria-label="Delete last digit">⌫</button>
+        </div>
+        <button id="find-item" class="button button-primary button-large full-width" type="button">Next</button>
+    </section>
+
+    <section class="screen" data-screen="quantity" hidden>
+        <p class="eyebrow">Check your item</p>
+        <h1 id="selected-item-name" class="selected-item-name"></h1>
+        <p id="selected-item-code" class="item-code-caption"></p>
+        <p id="selected-item-price" class="item-price"></p>
+        <div class="quantity-picker" aria-label="Quantity">
+            <button id="quantity-minus" class="quantity-button" type="button" aria-label="Decrease quantity">−</button>
+            <output id="quantity-value" class="quantity-value">1</output>
+            <button id="quantity-plus" class="quantity-button" type="button" aria-label="Increase quantity">+</button>
+        </div>
+        <div class="button-row">
+            <button id="back-to-code" class="button button-secondary" type="button">Back</button>
+            <button id="add-to-basket" class="button button-primary" type="button">Add to basket</button>
+        </div>
+    </section>
+
+    <section class="screen" data-screen="basket" hidden>
+        <p class="eyebrow">Review</p>
+        <h1>Your basket</h1>
+        <div id="basket-items" class="basket-items"></div>
+        <div class="basket-summary">
+            <span id="basket-count">0 items</span>
+            <strong><span id="basket-subtotal"></span></strong>
+        </div>
+        <p class="small-note">Estimated subtotal before tax. The backend calculates the final order total.</p>
+        <div class="button-row basket-actions">
+            <button id="add-more" class="button button-secondary" type="button">Add more</button>
+            <button id="submit-order" class="button button-danger" type="button">Order now</button>
+        </div>
+    </section>
+
+    <section class="screen" data-screen="history" hidden>
+        <p class="eyebrow">This table</p>
+        <h1>Order history</h1>
+        <div id="order-history" class="history-list" aria-live="polite"></div>
+        <button id="history-add-more" class="button button-primary button-large full-width" type="button">Add another item</button>
+    </section>
+
+    <section class="screen complete-screen" data-screen="complete" hidden>
+        <div class="success-mark" aria-hidden="true">✓</div>
+        <p class="eyebrow">Order sent</p>
+        <h1>Thank you!</h1>
+        <p id="order-confirmation" class="intro"></p>
+        <div id="submitted-items" class="submitted-items"></div>
+        <p id="submitted-total" class="submitted-total"></p>
+        <button id="order-more" class="button button-primary button-large full-width" type="button">Order more</button>
+        <button id="view-history" class="button button-secondary button-large full-width" type="button">View table orders</button>
+    </section>
+
+    <nav id="quick-nav" class="quick-nav" aria-label="Table order navigation" hidden>
+        <button type="button" data-view="code"><span aria-hidden="true">＋</span><small>Add</small></button>
+        <button type="button" data-view="basket"><span aria-hidden="true">▤</span><small>Basket <b id="nav-basket-count" hidden>0</b></small></button>
+        <button type="button" data-view="history"><span aria-hidden="true">◷</span><small>Orders</small></button>
+    </nav>
+</main>
+
+<dialog id="confirm-dialog" class="confirm-dialog">
+    <form method="dialog" class="confirm-card">
+        <h2 id="confirm-title">Confirm</h2>
+        <p id="confirm-message"></p>
+        <div class="button-row">
+            <button id="confirm-no" class="button button-secondary" type="button">No</button>
+            <button id="confirm-yes" class="button button-primary" type="button">Yes</button>
+        </div>
+    </form>
+</dialog>
+</body>
+</html>

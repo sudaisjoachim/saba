@@ -19,6 +19,7 @@ public class LocalSecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/order/**", "/guest-ordering/**").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/restaurants/*/menu",
                                 "/api/v1/restaurants/*/hours").permitAll()

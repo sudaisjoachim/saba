@@ -1,5 +1,6 @@
 package com.saba.api.dto.response;
 
+import java.time.Instant;
 import java.util.UUID;
 
 public record DiningTableResponse(
@@ -9,7 +10,9 @@ public record DiningTableResponse(
         int seats,
         boolean active,
         int qrTokenVersion,
-        boolean qrCredentialConfigured
+        boolean qrCredentialConfigured,
+        Instant createdAt,
+        Instant updatedAt
 ) {
 }
 

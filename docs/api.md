@@ -22,6 +22,14 @@ The existing schema has no persisted dining-table status, and provider codes are
 
 ## Restaurant menu
 
+Managers can use `GET /api/v1/restaurants/{restaurantId}/menu/categories` and
+`GET /api/v1/restaurants/{restaurantId}/menu/items` to list all categories and items,
+including inactive or unavailable records. The existing category and item `PUT` routes
+can restore them using `active` and `available`. Table administration `GET` also
+includes inactive tables. These management responses include `createdAt` and
+`updatedAt`; values predating V15 are subject to the limitations in
+[the database design](database-design.md).
+
 `GET /api/v1/restaurants/{restaurantId}/menu` is public and returns the restaurant currency and its active menu categories. Each category contains only available items, ordered by `sortOrder`; each item includes its price, tax metadata, and modifier groups with their stored options.
 
 ```json
